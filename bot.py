@@ -28,6 +28,7 @@ DAY_ORDER = [
 
 # Chart styling: one series, so one hue and no legend; text in neutral inks.
 CHART_BAR = "#257de0"
+CHART_HIGHLIGHT = "#f47230"
 CHART_TEXT = "#191919"
 CHART_TEXT_MUTED = "#666666"
 CHART_GRID = "#e5e5e5"
@@ -210,6 +211,65 @@ def employee_login_counts(log, emp):
 
 
 # ---------------------------------------------------------------------------
+# Failure rate by username
+# ---------------------------------------------------------------------------
+
+HIGHLIGHT_USERS = ["Admin", "EJeanneau51"]
+
+
+def username_failure_rates(log, emp, top_n=15):
+    """Failure rate (failed / total attempts) for every username in the log.
+
+    Includes usernames with no employee record (IsEmployee = False). Every
+    username here has at least one attempt, so no rate divides by zero.
+    """
+    rates = (
+        log.groupby("UserName")["LoginSuccess"]
+        .agg(TotalAttempts="size",
+             FailedAttempts=lambda s: int((s == "Failure").sum()))
+        .reset_index()
+    )
+    rates["IsEmployee"] = rates["UserName"].isin(emp["UserName"])
+    rates["FailureRate"] = (
+        rates["FailedAttempts"] / rates["TotalAttempts"] * 100
+    )
+    rates = rates.sort_values(
+        ["FailureRate", "TotalAttempts", "UserName"],
+        ascending=[False, False, True], kind="mergesort",
+    )
+    median = rates["FailureRate"].median()
+
+    out_name = "username_failure_rates.csv"
+    rates.assign(FailureRate=rates["FailureRate"].round(2))[
+        ["UserName", "IsEmployee", "TotalAttempts", "FailedAttempts",
+         "FailureRate"]
+    ].to_csv(BASE_DIR / out_name, index=False)
+
+    top = rates.head(top_n)
+    chart_name = "chart_top_failure_rates.png"
+    _failure_rate_chart(top, median, BASE_DIR / chart_name)
+
+    rows = "\n".join(
+        f"| {i} | {r.UserName} | {'Yes' if r.IsEmployee else 'No'} | "
+        f"{r.TotalAttempts:,} | {r.FailedAttempts:,} | {r.FailureRate:.2f}% |"
+        for i, r in enumerate(top.itertuples(index=False), start=1)
+    )
+    return (
+        f"### Failure rate by username (top {top_n})\n\n"
+        "Failure rate = failed attempts ÷ total attempts, for every username "
+        f"that appears in the log ({len(rates):,} usernames), whether or not "
+        "it matches an employee. Sorted by failure rate, highest first; ties "
+        "go to the username with more attempts, then by UserName. Full list: "
+        f"`{out_name}`.\n\n"
+        f"Median failure rate across all usernames: **{median:.2f}%**.\n\n"
+        f"![Top {top_n} usernames by failure rate]({chart_name})\n\n"
+        "| # | UserName | Employee? | Total attempts | Failed | Failure rate |\n"
+        "|---:|---|---|---:|---:|---:|\n"
+        f"{rows}\n"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -240,6 +300,53 @@ def _bar_chart(labels, values, title, subtitle, path):
     plt.close(fig)
 
 
+def _failure_rate_chart(top, median, path):
+    """Horizontal bars of failure rate, highlighted users in a second hue."""
+    top = top.iloc[::-1]  # highest rate at the top of the chart
+    colors = [
+        CHART_HIGHLIGHT if u in HIGHLIGHT_USERS else CHART_BAR
+        for u in top["UserName"]
+    ]
+    fig, ax = plt.subplots(figsize=(8, 6.5), dpi=150)
+    bars = ax.barh(top["UserName"], top["FailureRate"], color=colors,
+                   height=0.65, zorder=2)
+    ax.bar_label(bars, labels=[f"{v:.2f}%" for v in top["FailureRate"]],
+                 padding=3, fontsize=8.5, color=CHART_TEXT)
+
+    ax.axvline(median, color=CHART_TEXT_MUTED, linestyle="--",
+               linewidth=1.2, zorder=3)
+    ax.text(median, len(top) - 0.35, f" Median, all usernames: {median:.2f}%",
+            fontsize=8.5, color=CHART_TEXT_MUTED, va="bottom", ha="left")
+
+    ax.set_title(f"Top {len(top)} usernames by login failure rate",
+                 loc="left", fontsize=13, color=CHART_TEXT, pad=22)
+    ax.text(0, 1.02, "Failed attempts ÷ total attempts, May–Nov 2022",
+            transform=ax.transAxes, fontsize=9, color=CHART_TEXT_MUTED)
+    ax.legend(
+        handles=[
+            matplotlib.patches.Patch(color=CHART_HIGHLIGHT,
+                                     label="Admin, EJeanneau51"),
+            matplotlib.patches.Patch(color=CHART_BAR,
+                                     label="Other usernames"),
+        ],
+        loc="lower right", frameon=False, fontsize=8.5,
+        labelcolor=CHART_TEXT,
+    )
+    ax.xaxis.set_major_formatter(
+        matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:.0f}%")
+    )
+    ax.set_xlim(0, 112)
+    ax.set_ylim(-0.6, len(top) + 0.4)
+    ax.grid(axis="x", color=CHART_GRID, linewidth=0.8, zorder=0)
+    for side in ("top", "right", "bottom"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(CHART_TEXT_MUTED)
+    ax.tick_params(colors=CHART_TEXT_MUTED, length=0, labelsize=9)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def write_facts(sections):
     """Write FACTS.md from scratch."""
     header = (
@@ -262,6 +369,7 @@ def main():
         avg_attempts_per_active_day(log, emp),
         "## Logins per employee\n",
         employee_login_counts(log, emp),
+        username_failure_rates(log, emp),
     ]
     write_facts(sections)
     print(f"Wrote {FACTS_PATH.name}")

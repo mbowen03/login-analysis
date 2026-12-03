@@ -44,3 +44,29 @@ Definition used:
 Saved to `employee_logins.csv`: **1,474 rows**, one per employee in `employee_data.csv` (1,003 of them have no login attempts, so both counts are 0).
 
 Columns: UserName, EmployeeName, SuccessfulLogins, FailedLogins. Sorted by SuccessfulLogins, highest first; ties are ordered by UserName.
+
+### Failure rate by username (top 15)
+
+Failure rate = failed attempts ÷ total attempts, for every username that appears in the log (472 usernames), whether or not it matches an employee. Sorted by failure rate, highest first; ties go to the username with more attempts, then by UserName. Full list: `username_failure_rates.csv`.
+
+Median failure rate across all usernames: **18.69%**.
+
+![Top 15 usernames by failure rate](chart_top_failure_rates.png)
+
+| # | UserName | Employee? | Total attempts | Failed | Failure rate |
+|---:|---|---|---:|---:|---:|
+| 1 | Admin | No | 1,277 | 1,277 | 100.00% |
+| 2 | EJeanneau51 | Yes | 10,526 | 8,630 | 81.99% |
+| 3 | ABragger43 | Yes | 2,504 | 1,429 | 57.07% |
+| 4 | LEvennett22 | Yes | 1,473 | 786 | 53.36% |
+| 5 | MVedeniktov67 | Yes | 2,569 | 1,218 | 47.41% |
+| 6 | GDunstone64 | Yes | 2,580 | 1,215 | 47.09% |
+| 7 | MCowdray63 | Yes | 1,239 | 570 | 46.00% |
+| 8 | EMaclaine19 | Yes | 2,235 | 1,008 | 45.10% |
+| 9 | SSpeariett40 | Yes | 1,320 | 580 | 43.94% |
+| 10 | EDoveston85 | Yes | 4,220 | 1,748 | 41.42% |
+| 11 | JGuerra86 | Yes | 2,266 | 928 | 40.95% |
+| 12 | WDeller12 | Yes | 1,643 | 654 | 39.81% |
+| 13 | ZGirodias96 | Yes | 2,090 | 816 | 39.04% |
+| 14 | LMaylor89 | Yes | 1,356 | 510 | 37.61% |
+| 15 | MForrestor62 | Yes | 1,161 | 427 | 36.78% |
