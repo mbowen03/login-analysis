@@ -153,3 +153,11 @@ Note on Hong Kong: the log names it two ways. Some rows have Country `Hong Kong 
 | Denmark | 1 |
 | Philippines | 1 |
 | Vietnam | 1 |
+
+## Log integrity
+
+### Missing LogEntry numbers
+
+LogEntry should increase by exactly 1 for every attempt, with no gaps. Checked range: 5,042,020 to 6,334,638 (1,292,619 numbers expected, 1,292,180 present; 0 duplicate LogEntry values). Full list, sorted ascending: `missing_log_entries.csv`.
+
+**439 LogEntry numbers are missing**, in 418 separate gaps.

@@ -432,6 +432,42 @@ def non_employee_logins(log, emp):
 
 
 # ---------------------------------------------------------------------------
+# Log integrity
+# ---------------------------------------------------------------------------
+
+def missing_log_entries(log):
+    """Every LogEntry number missing between the first and last entry.
+
+    LogEntry should rise by exactly 1 per attempt. Numbers before the first
+    or after the last entry in the file cannot be detected, so the check
+    covers the range min(LogEntry) .. max(LogEntry).
+    """
+    present = pd.Index(log["LogEntryNum"].unique())
+    first, last = int(present.min()), int(present.max())
+    full = pd.RangeIndex(first, last + 1)
+    missing = full.difference(present)
+
+    out_name = "missing_log_entries.csv"
+    pd.DataFrame({"MissingLogEntry": missing}).to_csv(
+        BASE_DIR / out_name, index=False
+    )
+
+    # A gap is a run of consecutive missing numbers.
+    gaps = int((pd.Series(missing).diff() != 1).sum()) if len(missing) else 0
+    duplicates = int(log["LogEntryNum"].duplicated().sum())
+    return (
+        "### Missing LogEntry numbers\n\n"
+        "LogEntry should increase by exactly 1 for every attempt, with no "
+        f"gaps. Checked range: {first:,} to {last:,} "
+        f"({len(full):,} numbers expected, {len(present):,} present; "
+        f"{duplicates:,} duplicate LogEntry values). Full list, sorted "
+        f"ascending: `{out_name}`.\n\n"
+        f"**{len(missing):,} LogEntry numbers are missing**, in "
+        f"{gaps:,} separate gaps.\n"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -535,6 +571,8 @@ def main():
         post_termination_logins(log, emp),
         inactive_accounts(log, emp),
         non_employee_logins(log, emp),
+        "## Log integrity\n",
+        missing_log_entries(log),
     ]
     write_facts(sections)
     print(f"Wrote {FACTS_PATH.name}")
