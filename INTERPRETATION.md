@@ -14,12 +14,17 @@ The chart makes the weekend drop obvious right away, and shows how consistent th
 ## Part 3 — The failure-rate list
 
 [What did you notice at the very top of the username failure-rate ranking, and why is it suspicious?]
+The top username, Admin, is not an employee, and all 1,277 of its login attempts failed, coming from outside the U.S. This looks like an attack on a default account name. Although none succeeded, the volume suggests there may be no account lockout after multiple failed attempts. 
 
-**Post-termination logins:** [A sentence or two describing what you found.]
+**Post-termination logins:** [A sentence or two describing what you found.] 
+There were 4,595 logins, of which 3,413 were successful, that occurred at least 1 fay after the user's ending date across 5 people. KMathwen54 accounts for 3,255 of these.
 
 **Inactive accounts (30+ days, not terminated):** [A sentence or two describing what you found.]
+Two active employees have not successfully logged in for 30 or more days as of 12/1/2022. These were AFilon70 (last login August 16, 107 days) and EJeanneau51 (last login October 17, 45 days).
 
 **Non-employee logins:** [A sentence or two describing what you found.]
+1,277 attempts came from usernames not in the employee file which were all from Admin. None of them succeeded and the failures came from more than 40 countries.
+
 
 ## Part 4 — Who deleted the records
 
