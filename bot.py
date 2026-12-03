@@ -155,6 +155,61 @@ def avg_attempts_per_active_day(log, emp):
 
 
 # ---------------------------------------------------------------------------
+# Logins per employee
+# ---------------------------------------------------------------------------
+
+def employee_login_counts(log, emp):
+    """Successful and failed login totals for every employee.
+
+    Left join: employees -> per-user login counts, so every employee is kept,
+    including those who never logged in. Only the two count columns are set
+    to 0 when an employee has no matching logins (a count of zero attempts is
+    a real 0). No other field is filled in: missing values stay null.
+    Usernames in the log with no employee record are not employees, so they
+    are not in this list.
+    """
+    counts = (
+        log.groupby(["UserName", "LoginSuccess"]).size()
+        .unstack(fill_value=0)
+        .reindex(columns=["Success", "Failure"], fill_value=0)
+        .rename(columns={"Success": "SuccessfulLogins",
+                         "Failure": "FailedLogins"})
+        .reset_index()
+    )
+
+    result = emp[["UserName", "FirstName", "LastName"]].merge(
+        counts, on="UserName", how="left", validate="one_to_one"
+    )
+    result["EmployeeName"] = (
+        result["FirstName"] + " " + result["LastName"]
+    ).str.strip()
+    for col in ("SuccessfulLogins", "FailedLogins"):
+        result[col] = result[col].fillna(0).astype(int)
+
+    result = result[
+        ["UserName", "EmployeeName", "SuccessfulLogins", "FailedLogins"]
+    ].sort_values(
+        ["SuccessfulLogins", "UserName"], ascending=[False, True],
+        kind="mergesort",
+    )
+
+    out_name = "employee_logins.csv"
+    result.to_csv(BASE_DIR / out_name, index=False)
+
+    never = int(((result["SuccessfulLogins"] == 0)
+                 & (result["FailedLogins"] == 0)).sum())
+    return (
+        "### Successful and failed logins per employee\n\n"
+        f"Saved to `{out_name}`: **{len(result):,} rows**, one per employee "
+        f"in `employee_data.csv` ({never:,} of them have no login attempts, "
+        "so both counts are 0).\n\n"
+        "Columns: UserName, EmployeeName, SuccessfulLogins, FailedLogins. "
+        "Sorted by SuccessfulLogins, highest first; ties are ordered by "
+        "UserName.\n"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -205,6 +260,8 @@ def main():
         failure_rate(log),
         logins_by_day_of_week(log),
         avg_attempts_per_active_day(log, emp),
+        "## Logins per employee\n",
+        employee_login_counts(log, emp),
     ]
     write_facts(sections)
     print(f"Wrote {FACTS_PATH.name}")

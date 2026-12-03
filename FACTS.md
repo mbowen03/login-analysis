@@ -36,3 +36,11 @@ Definition used:
 - **Employee:** a username that appears in `employee_data.csv`. Attempts by usernames not in that file are excluded (1,277 attempts).
 - **Active day:** a date on which that employee made at least one login attempt, successful or failed.
 - **Calculation:** total employee login attempts (1,290,903) ÷ number of (employee, active day) pairs (65,604).
+
+## Logins per employee
+
+### Successful and failed logins per employee
+
+Saved to `employee_logins.csv`: **1,474 rows**, one per employee in `employee_data.csv` (1,003 of them have no login attempts, so both counts are 0).
+
+Columns: UserName, EmployeeName, SuccessfulLogins, FailedLogins. Sorted by SuccessfulLogins, highest first; ties are ordered by UserName.
