@@ -70,3 +70,86 @@ Median failure rate across all usernames: **18.69%**.
 | 13 | ZGirodias96 | Yes | 2,090 | 816 | 39.04% |
 | 14 | LMaylor89 | Yes | 1,356 | 510 | 37.61% |
 | 15 | MForrestor62 | Yes | 1,161 | 427 | 36.78% |
+
+### Logins after termination
+
+Every login whose Date is one day or more after the employee's EndDate (LoginDate > EndDate). Employees with a blank EndDate are never compared. EndDate is shown as it appears in `employee_data.csv` (M/D/YYYY); LoginDate as it appears in the log (YYYY-MM-DD). Full list, sorted by LogEntry: `post_termination_logins.csv`.
+
+**4,595 logins** by **5 employees**: 3,413 successful, 1,182 failed.
+
+| UserName | EmployeeName | EndDate | Logins after | Successful | Failed | First after | Last after |
+|---|---|---|---:|---:|---:|---|---|
+| KMathwen54 | Kameko Mathwen | 9/14/2013 | 3,255 | 2,289 | 966 | 2022-05-02 | 2022-11-30 |
+| BAldington1 | Bancroft Aldington | 10/4/2022 | 458 | 379 | 79 | 2022-10-05 | 2022-11-29 |
+| DOlech99 | Dennie Olech | 9/28/2022 | 440 | 409 | 31 | 2022-09-29 | 2022-11-30 |
+| HMacMenamin51 | Hugues MacMenamin | 11/18/2022 | 319 | 239 | 80 | 2022-11-21 | 2022-11-30 |
+| RGiannoni72 | Richard Giannoni | 11/22/2022 | 123 | 97 | 26 | 2022-11-23 | 2022-11-30 |
+
+### Inactive accounts (30+ days, not terminated)
+
+Employees with a blank EndDate and at least one successful login, whose most recent successful login is 30 or more days before 2022-12-01. TimeToLogin = 2022-12-01 − LastLoginDate, in days. Saved to `inactive_accounts.csv`.
+
+Not-terminated employees: 469; with at least one login attempt: 466; with at least one successful login: 466. Attempts but no successful login (no last-login date, so not ranked): none.
+
+**2 accounts** with 30+ days since their last successful login.
+
+| UserName | LastLoginDate | TimeToLogin |
+|---|---|---:|
+| AFilon70 | 2022-08-16 | 107 |
+| EJeanneau51 | 2022-10-17 | 45 |
+
+### Login attempts that match no employee
+
+**1,277 attempts** use a username not found in `employee_data.csv`: `Admin` (1,277).
+
+- Succeeded: **0**
+- Failed: **1,277**
+
+Failures by country (42 countries), as recorded in the log. Saved to `non_employee_failures_by_country.csv`.
+
+Note on Hong Kong: the log names it two ways. Some rows have Country `Hong Kong S.A.R.`; others have Country `China` with State `Hong Kong Island`. Countries are reported exactly as the log records them, so those rows are not merged. Among these failures: 55 rows say `Hong Kong S.A.R.`, and 53 of the `China` rows have State `Hong Kong Island`.
+
+| Country | Failed attempts |
+|---|---:|
+| China | 220 |
+| Canada | 168 |
+| Germany | 159 |
+| United Kingdom | 96 |
+| Taiwan | 63 |
+| Australia | 56 |
+| Hong Kong S.A.R. | 55 |
+| South Korea | 51 |
+| Netherlands | 42 |
+| Italy | 40 |
+| India | 39 |
+| Japan | 32 |
+| Belgium | 31 |
+| Colombia | 21 |
+| Switzerland | 20 |
+| Israel | 18 |
+| Mexico | 17 |
+| Spain | 16 |
+| Thailand | 13 |
+| Turkey | 13 |
+| Sweden | 10 |
+| France | 9 |
+| New Zealand | 9 |
+| Austria | 8 |
+| Finland | 6 |
+| Russia | 6 |
+| Brazil | 5 |
+| Greece | 5 |
+| Kenya | 5 |
+| Malaysia | 5 |
+| Norway | 5 |
+| Trinidad and Tobago | 5 |
+| Bahamas | 4 |
+| Costa Rica | 4 |
+| Czechia | 4 |
+| Guatemala | 4 |
+| Ireland | 4 |
+| Uruguay | 4 |
+| Chile | 2 |
+| Denmark | 1 |
+| Philippines | 1 |
+| Vietnam | 1 |
