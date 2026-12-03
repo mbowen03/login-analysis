@@ -7,6 +7,9 @@ This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, t
 ## Part 2 — Logins by day of week
 
 [Does the day-of-week pattern make sense? Does the chart make anything easier to see than the numbers alone?]
+Yes it makes sense. Weekdays each had about 230k–250k attempts, compared to about 60k on Saturday and about 22k on Sunday. That fits a normal work week schedule and the high volume makes sense since employees re-authenticate every time they leave and come back. Thursday is slightly lower, possibly because of Thanksgiving. 
+
+The chart makes the weekend drop obvious right away, and shows how consistent the work week is, which is a little harder to see when comparing raw numbers.
 
 ## Part 3 — The failure-rate list
 
