@@ -467,6 +467,132 @@ def missing_log_entries(log):
     )
 
 
+def gap_neighbours(log, top_n=10):
+    """The login just before and just after every LogEntry gap.
+
+    Saves one row per gap, then compares how often each username sits next
+    to a gap with how often it would by chance, given its login volume:
+      - overall:   share of all logins x number of neighbour rows
+      - same hour: for each neighbour row, the username's share of logins in
+                   that row's date-and-hour, summed over all neighbour rows.
+    Also counts gaps and missing numbers per day.
+    """
+    ordered = log.sort_values("LogEntryNum").reset_index(drop=True)
+    step = ordered["LogEntryNum"].diff()
+    after = ordered[step > 1]
+    before = ordered.loc[after.index - 1]
+
+    def side(rows, prefix):
+        return pd.DataFrame({
+            f"{prefix}LogEntry": rows["LogEntryNum"].values,
+            f"{prefix}UserName": rows["UserName"].values,
+            f"{prefix}Date": rows["Date"].values,
+            f"{prefix}LoginTime": rows["LoginTime"].values,
+            f"{prefix}LoginSuccess": rows["LoginSuccess"].values,
+        })
+
+    gaps = pd.concat([side(before, "Before"), side(after, "After")], axis=1)
+    gaps.insert(0, "MissingFrom", gaps["BeforeLogEntry"] + 1)
+    gaps.insert(1, "MissingTo", gaps["AfterLogEntry"] - 1)
+    gaps.insert(2, "MissingCount", gaps["MissingTo"] - gaps["MissingFrom"] + 1)
+    gaps.insert(0, "Gap", range(1, len(gaps) + 1))
+
+    out_name = "gap_neighbours.csv"
+    gaps.to_csv(BASE_DIR / out_name, index=False)
+
+    # --- Username comparison -------------------------------------------------
+    neighbours = pd.concat([
+        before.assign(Side="Before"), after.assign(Side="After"),
+    ])
+    neighbours = neighbours.assign(
+        Gap=list(range(1, len(gaps) + 1)) * 2,
+        Hour=neighbours["Date"] + " " + neighbours["LoginTime"].str[:2],
+    )
+    n_rows = len(neighbours)
+
+    overall_share = log["UserName"].value_counts() / len(log)
+    log_hour = log["Date"] + " " + log["LoginTime"].str[:2]
+    hour_share = (
+        log.groupby([log_hour, "UserName"]).size()
+        / log.groupby(log_hour).size()
+    )
+    hours_with_neighbours = neighbours["Hour"].value_counts()
+
+    def expected_same_hour(user):
+        return sum(
+            n * hour_share.get((hour, user), 0.0)
+            for hour, n in hours_with_neighbours.items()
+        )
+
+    per_user = (
+        neighbours.groupby("UserName")
+        .agg(Appearances=("Gap", "size"), Gaps=("Gap", "nunique"))
+        .reset_index()
+        .sort_values(["Appearances", "Gaps", "UserName"],
+                     ascending=[False, False, True])
+        .head(top_n)
+    )
+    table_rows = []
+    for r in per_user.itertuples(index=False):
+        mine = neighbours[neighbours["UserName"] == r.UserName]
+        b = mine[mine["Side"] == "Before"]
+        a = mine[mine["Side"] == "After"]
+        exp_all = n_rows * overall_share[r.UserName]
+        exp_hour = expected_same_hour(r.UserName)
+        dates = ", ".join(sorted(mine["Date"].unique()))
+        table_rows.append(
+            f"| {r.UserName} | {r.Appearances} | {r.Gaps} | "
+            f"{exp_all:.2f} | {exp_hour:.2f} | "
+            f"{r.Appearances / exp_hour:.2f}× | "
+            f"{(b['LoginSuccess'] == 'Success').sum()} of {len(b)} | "
+            f"{(a['LoginSuccess'] == 'Success').sum()} of {len(a)} | "
+            f"{dates} |"
+        )
+
+    # --- Per-day counts ------------------------------------------------------
+    spans_days = int((gaps["BeforeDate"] != gaps["AfterDate"]).sum())
+    per_day = (
+        gaps.groupby("AfterDate")
+        .agg(Gaps=("Gap", "size"), MissingEntries=("MissingCount", "sum"))
+        .reset_index().sort_values("AfterDate")
+    )
+    day_rows = "\n".join(
+        f"| {r.AfterDate} | {pd.Timestamp(r.AfterDate):%A} | {r.Gaps} | "
+        f"{r.MissingEntries} |"
+        for r in per_day.itertuples(index=False)
+    )
+
+    return (
+        "### Logins next to LogEntry gaps\n\n"
+        f"For each of the {len(gaps):,} gaps, the login immediately before "
+        "and immediately after it "
+        f"({n_rows:,} neighbour rows, {neighbours['UserName'].nunique():,} "
+        f"usernames). One row per gap: `{out_name}`.\n\n"
+        f"#### Usernames next to gaps most often (top {top_n})\n\n"
+        "- **Appearances:** neighbour rows with this username (a username "
+        "on both sides of one gap counts twice). **Gaps:** distinct gaps "
+        "it is next to.\n"
+        "- **Expected, overall:** the username's share of all logins × "
+        f"{n_rows:,}.\n"
+        "- **Expected, same hour:** for each neighbour row, the username's "
+        "share of all logins in that row's date and hour, summed over all "
+        "neighbour rows. This allows for gaps falling at busy times.\n"
+        "- **Ratio:** Appearances ÷ Expected, same hour.\n\n"
+        "| UserName | Appearances | Gaps | Expected, overall | "
+        "Expected, same hour | Ratio | Before gap: successful | "
+        "After gap: successful | Dates |\n"
+        "|---|---:|---:|---:|---:|---:|---|---|---|\n"
+        + "\n".join(table_rows) + "\n\n"
+        "#### Gaps per day\n\n"
+        "Dated by the login immediately after the gap. "
+        f"Gaps whose before and after logins fall on different dates: "
+        f"{spans_days}.\n\n"
+        "| Date | Day | Gaps | Missing LogEntry numbers |\n"
+        "|---|---|---:|---:|\n"
+        f"{day_rows}\n"
+    )
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -573,6 +699,7 @@ def main():
         non_employee_logins(log, emp),
         "## Log integrity\n",
         missing_log_entries(log),
+        gap_neighbours(log),
     ]
     write_facts(sections)
     print(f"Wrote {FACTS_PATH.name}")

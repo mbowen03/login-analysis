@@ -161,3 +161,47 @@ Note on Hong Kong: the log names it two ways. Some rows have Country `Hong Kong 
 LogEntry should increase by exactly 1 for every attempt, with no gaps. Checked range: 5,042,020 to 6,334,638 (1,292,619 numbers expected, 1,292,180 present; 0 duplicate LogEntry values). Full list, sorted ascending: `missing_log_entries.csv`.
 
 **439 LogEntry numbers are missing**, in 418 separate gaps.
+
+### Logins next to LogEntry gaps
+
+For each of the 418 gaps, the login immediately before and immediately after it (836 neighbour rows, 340 usernames). One row per gap: `gap_neighbours.csv`.
+
+#### Usernames next to gaps most often (top 10)
+
+- **Appearances:** neighbour rows with this username (a username on both sides of one gap counts twice). **Gaps:** distinct gaps it is next to.
+- **Expected, overall:** the username's share of all logins × 836.
+- **Expected, same hour:** for each neighbour row, the username's share of all logins in that row's date and hour, summed over all neighbour rows. This allows for gaps falling at busy times.
+- **Ratio:** Appearances ÷ Expected, same hour.
+
+| UserName | Appearances | Gaps | Expected, overall | Expected, same hour | Ratio | Before gap: successful | After gap: successful | Dates |
+|---|---:|---:|---:|---:|---:|---|---|---|
+| DElson29 | 18 | 17 | 5.38 | 13.42 | 1.34× | 8 of 8 | 6 of 10 | 2022-06-01, 2022-06-02, 2022-08-06, 2022-08-08, 2022-08-09 |
+| IAbberley18 | 12 | 12 | 5.80 | 11.25 | 1.07× | 4 of 6 | 4 of 6 | 2022-06-01, 2022-08-03, 2022-08-04, 2022-08-06, 2022-08-09 |
+| CBelvin7 | 12 | 11 | 2.62 | 7.82 | 1.54× | 7 of 8 | 2 of 4 | 2022-05-28, 2022-06-07, 2022-08-02, 2022-08-08 |
+| ECarluccio12 | 11 | 11 | 1.53 | 2.99 | 3.68× | 6 of 6 | 4 of 5 | 2022-06-01, 2022-08-02, 2022-08-03, 2022-08-04, 2022-08-05, 2022-08-06, 2022-08-08 |
+| HJosephson14 | 11 | 11 | 3.98 | 11.46 | 0.96× | 4 of 4 | 1 of 7 | 2022-05-28, 2022-06-01, 2022-08-03, 2022-08-04, 2022-08-09 |
+| ZGobert52 | 11 | 10 | 3.67 | 7.63 | 1.44× | 4 of 4 | 7 of 7 | 2022-05-28, 2022-06-01, 2022-08-04, 2022-08-09 |
+| HMacMenamin51 | 10 | 10 | 4.97 | 14.46 | 0.69× | 3 of 4 | 4 of 6 | 2022-05-28, 2022-06-01, 2022-06-02, 2022-08-03, 2022-08-04 |
+| JBachman67 | 10 | 9 | 4.68 | 12.02 | 0.83× | 6 of 6 | 4 of 4 | 2022-05-28, 2022-06-01, 2022-06-07, 2022-08-08 |
+| SMundell30 | 10 | 9 | 3.07 | 7.37 | 1.36× | 3 of 4 | 5 of 6 | 2022-05-28, 2022-06-02, 2022-08-03, 2022-08-08 |
+| DTzuker11 | 9 | 9 | 2.88 | 4.04 | 2.23× | 4 of 4 | 5 of 5 | 2022-05-31, 2022-06-01, 2022-06-02, 2022-06-07, 2022-08-03, 2022-08-04 |
+
+#### Gaps per day
+
+Dated by the login immediately after the gap. Gaps whose before and after logins fall on different dates: 1.
+
+| Date | Day | Gaps | Missing LogEntry numbers |
+|---|---|---:|---:|
+| 2022-05-28 | Saturday | 34 | 36 |
+| 2022-05-30 | Monday | 1 | 1 |
+| 2022-05-31 | Tuesday | 19 | 20 |
+| 2022-06-01 | Wednesday | 53 | 56 |
+| 2022-06-02 | Thursday | 32 | 32 |
+| 2022-06-07 | Tuesday | 31 | 32 |
+| 2022-08-02 | Tuesday | 24 | 24 |
+| 2022-08-03 | Wednesday | 42 | 44 |
+| 2022-08-04 | Thursday | 58 | 63 |
+| 2022-08-05 | Friday | 11 | 12 |
+| 2022-08-06 | Saturday | 15 | 16 |
+| 2022-08-08 | Monday | 56 | 58 |
+| 2022-08-09 | Tuesday | 42 | 45 |
