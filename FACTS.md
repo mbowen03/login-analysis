@@ -246,3 +246,42 @@ Flagged pairs saved to `distance_flags.csv`.
 The chart shows the 41,153 pairs at least 0.1 miles apart. The other 1,240,835 pairs (the same or almost the same coordinates) are left out because a log scale cannot show 0 miles. None of them can be flagged.
 
 **Note on Kansas coordinates.** Of the 27,894 US rows with State `Kansas`, 20,814 sit at exactly latitude 38, longitude −97, a generic central-US point that IP geolocation services commonly return when they cannot locate an address more precisely. Another 7,080 have coordinates east of Kansas's eastern border (about 94.6° W): 40.11099243, -88.24069977 (4,240), 40.11199951, -88.2365036 (2,840), which is in Champaign, Illinois. Distances involving these rows reflect where the geolocation service placed the IP address, not necessarily where the user was. The DGrose49 flagged pair goes from a Champaign point to the 38, −97 point.
+
+## Failure streaks
+
+### Consecutive failed logins, and runs that end in a success
+
+Each user's attempts are ordered by date and time, then LogEntry. A failure streak is an unbroken run of failed attempts by one user. A case is a streak of **5 or more failures** immediately followed by a **successful** attempt by the same user. Cases saved to `failure_streaks_then_success.csv`.
+
+#### How long is a normal failure streak?
+
+All 188,075 failure streaks: mean 1.36, median 1, 95th percentile 3, 99th percentile 4. Longest: EJeanneau51 (8,444), Admin (1,277), ABragger43 (16).
+
+| Failures in a row | Streaks | Share |
+|---:|---:|---:|
+| 1 | 145,584 | 77.41% |
+| 2 | 31,231 | 16.61% |
+| 3 | 7,945 | 4.22% |
+| 4 | 2,274 | 1.21% |
+| 5+ | 1,041 | 0.55% |
+
+#### 5+ failures followed by a success
+
+- **Cases: 1,039**, by **212 users**
+- Failures in the streak: 5: 702, 6: 218, 7: 73, 8: 25, 9: 11, 10: 4, 11: 3, 15: 1, 16: 1, 8444: 1
+- Most cases: ABragger43 (66), EDoveston85 (33), MVedeniktov67 (31), LEvennett22 (30), DElson29 (29), GDunstone64 (28), AAkett29 (26), EMaclaine19 (19), JGuerra86 (18), CFilyakov36 (17)
+- Success within 10 minutes of the first failure: 645 (62.1%); within 60 minutes: 713 (68.6%); median seconds from last failure to success: 20
+
+Did the success come from the same place as the failures?
+
+| Check | Cases |
+|---|---:|
+| Success from a state that appears among the failures | 1,038 (99.9%) |
+| Success from an IP address that appears among the failures | 986 (94.9%) |
+| All failures and the success from one IP address | 737 (70.9%) |
+
+Cases where the success came from a state not seen in the failures:
+
+| UserName | Failures | Failure countries | Failure states | Success country | Success state | Seconds, last failure to success |
+|---|---:|---|---|---|---|---:|
+| EJeanneau51 | 8,444 | North Korea | Pyongyang | United States | Illinois | 6,777 |

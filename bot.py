@@ -867,6 +867,187 @@ def _kansas_coordinates_note(log):
 
 
 # ---------------------------------------------------------------------------
+# Failure streaks
+# ---------------------------------------------------------------------------
+
+STREAK_MIN_FAILURES = 5
+
+
+def failure_streaks(log):
+    """Runs of consecutive failed logins per user, and those ending in success.
+
+    Each user's attempts are ordered by date and time, then LogEntry. A
+    failure streak is an unbroken run of failed attempts by one user. A case
+    is a streak of STREAK_MIN_FAILURES or more failures whose next attempt by
+    the same user succeeded.
+    """
+    ordered = log.sort_values(
+        ["UserName", "LoginDateTime", "LogEntryNum"]
+    ).reset_index(drop=True)
+    is_fail = ordered["LoginSuccess"] == "Failure"
+    run_id = (
+        (ordered["UserName"] != ordered["UserName"].shift())
+        | (is_fail != is_fail.shift())
+    ).cumsum()
+    fails = ordered[is_fail].assign(Run=run_id[is_fail])
+
+    streaks = fails.groupby("Run").agg(
+        UserName=("UserName", "first"),
+        FailedInRow=("LogEntry", "size"),
+        FirstFailureLogEntry=("LogEntryNum", "first"),
+        FirstFailureDateTime=("LoginDateTime", "first"),
+        LastFailureLogEntry=("LogEntryNum", "last"),
+        LastFailureDateTime=("LoginDateTime", "last"),
+        FailureIPCount=("IPAddress", "nunique"),
+        FailureIPs=("IPAddress", lambda s: set(s)),
+        FailureStates=("State", lambda s: set(s)),
+        FailureCountries=("Country", lambda s: set(s)),
+    )
+    streaks["NextRow"] = fails.reset_index().groupby("Run")["index"].max() + 1
+
+    # The row after a failure run is a success only if it is the same user.
+    has_next = streaks["NextRow"] < len(ordered)
+    nxt = ordered.reindex(streaks["NextRow"].where(has_next).fillna(-1)
+                          .astype(int))
+    nxt.index = streaks.index
+    streaks["EndsInSuccess"] = (
+        has_next & (nxt["UserName"] == streaks["UserName"])
+    )
+
+    cases = streaks[
+        (streaks["FailedInRow"] >= STREAK_MIN_FAILURES)
+        & streaks["EndsInSuccess"]
+    ].copy()
+    s = nxt.loc[cases.index]
+    cases["SuccessLogEntry"] = s["LogEntryNum"].astype(int)
+    cases["SuccessDateTime"] = s["LoginDateTime"]
+    cases["SuccessIPAddress"] = s["IPAddress"]
+    cases["SuccessState"] = s["State"]
+    cases["SuccessCountry"] = s["Country"]
+    cases["SuccessIPInFailureIPs"] = [
+        ip in ips for ip, ips in zip(cases["SuccessIPAddress"],
+                                     cases["FailureIPs"])
+    ]
+    cases["SameIPThroughout"] = (
+        (cases["FailureIPCount"] == 1) & cases["SuccessIPInFailureIPs"]
+    )
+    cases["SuccessStateInFailureStates"] = [
+        st in sts for st, sts in zip(cases["SuccessState"],
+                                     cases["FailureStates"])
+    ]
+    cases["SecondsLastFailureToSuccess"] = (
+        (cases["SuccessDateTime"] - cases["LastFailureDateTime"])
+        .dt.total_seconds().astype(int)
+    )
+    cases["MinutesFirstFailureToSuccess"] = (
+        (cases["SuccessDateTime"] - cases["FirstFailureDateTime"])
+        .dt.total_seconds() / 60
+    ).round(2)
+    for c in ("FailureStates", "FailureCountries"):
+        cases[c] = cases[c].map(lambda v: "; ".join(sorted(v)))
+    cases = cases.sort_values(["UserName", "FirstFailureDateTime"])
+
+    out_name = "failure_streaks_then_success.csv"
+    out = cases[[
+        "UserName", "FailedInRow",
+        "FirstFailureLogEntry", "FirstFailureDateTime",
+        "LastFailureLogEntry", "LastFailureDateTime",
+        "FailureIPCount", "FailureStates", "FailureCountries",
+        "SuccessLogEntry", "SuccessDateTime", "SuccessIPAddress",
+        "SuccessState", "SuccessCountry",
+        "SuccessIPInFailureIPs", "SameIPThroughout",
+        "SuccessStateInFailureStates",
+        "SecondsLastFailureToSuccess", "MinutesFirstFailureToSuccess",
+    ]].copy()
+    for c in ("FirstFailureDateTime", "LastFailureDateTime",
+              "SuccessDateTime"):
+        out[c] = out[c].dt.strftime("%Y-%m-%d %H:%M:%S")
+    out.to_csv(BASE_DIR / out_name, index=False)
+
+    # --- Streak-length distribution (all failure streaks) -------------------
+    lengths = streaks["FailedInRow"]
+    dist = lengths.value_counts().sort_index()
+    shown = [n for n in dist.index if n < STREAK_MIN_FAILURES]
+    dist_rows = [
+        f"| {n} | {dist[n]:,} | {dist[n] / len(lengths) * 100:.2f}% |"
+        for n in shown
+    ]
+    big = int((lengths >= STREAK_MIN_FAILURES).sum())
+    dist_rows.append(
+        f"| {STREAK_MIN_FAILURES}+ | {big:,} | "
+        f"{big / len(lengths) * 100:.2f}% |"
+    )
+    longest = (
+        streaks.sort_values("FailedInRow", ascending=False)
+        .head(3)[["UserName", "FailedInRow"]]
+    )
+    longest_text = ", ".join(
+        f"{r.UserName} ({r.FailedInRow:,})"
+        for r in longest.itertuples(index=False)
+    )
+
+    # --- Case summaries -----------------------------------------------------
+    n = len(cases)
+    pct = (lambda k: f"{k:,} ({k / n * 100:.1f}%)") if n else str
+    case_len = cases["FailedInRow"].value_counts().sort_index()
+    case_len_text = ", ".join(f"{k}: {v:,}" for k, v in case_len.items())
+    top_users = cases["UserName"].value_counts().head(10)
+    top_text = ", ".join(f"{u} ({c})" for u, c in top_users.items())
+    elapsed = cases["MinutesFirstFailureToSuccess"]
+    other_state = cases[~cases["SuccessStateInFailureStates"]]
+    other_rows = "\n".join(
+        f"| {r.UserName} | {r.FailedInRow:,} | {r.FailureCountries} | "
+        f"{r.FailureStates} | {r.SuccessCountry} | {r.SuccessState} | "
+        f"{r.SecondsLastFailureToSuccess:,} |"
+        for r in other_state.itertuples(index=False)
+    ) or "| (none) | | | | | | |"
+
+    return (
+        "## Failure streaks\n\n"
+        "### Consecutive failed logins, and runs that end in a success\n\n"
+        "Each user's attempts are ordered by date and time, then LogEntry. "
+        "A failure streak is an unbroken run of failed attempts by one "
+        f"user. A case is a streak of **{STREAK_MIN_FAILURES} or more "
+        "failures** immediately followed by a **successful** attempt by the "
+        f"same user. Cases saved to `{out_name}`.\n\n"
+        "#### How long is a normal failure streak?\n\n"
+        f"All {len(lengths):,} failure streaks: mean "
+        f"{lengths.mean():.2f}, median {lengths.median():.0f}, 95th "
+        f"percentile {lengths.quantile(0.95):.0f}, 99th percentile "
+        f"{lengths.quantile(0.99):.0f}. Longest: {longest_text}.\n\n"
+        "| Failures in a row | Streaks | Share |\n"
+        "|---:|---:|---:|\n"
+        + "\n".join(dist_rows) + "\n\n"
+        f"#### {STREAK_MIN_FAILURES}+ failures followed by a success\n\n"
+        f"- **Cases: {n:,}**, by **{cases['UserName'].nunique():,} "
+        "users**\n"
+        f"- Failures in the streak: {case_len_text}\n"
+        f"- Most cases: {top_text}\n"
+        f"- Success within 10 minutes of the first failure: "
+        f"{pct(int((elapsed <= 10).sum()))}; within 60 minutes: "
+        f"{pct(int((elapsed <= 60).sum()))}; median seconds from last "
+        "failure to success: "
+        f"{cases['SecondsLastFailureToSuccess'].median():,.0f}\n\n"
+        "Did the success come from the same place as the failures?\n\n"
+        "| Check | Cases |\n"
+        "|---|---:|\n"
+        "| Success from a state that appears among the failures | "
+        f"{pct(int(cases['SuccessStateInFailureStates'].sum()))} |\n"
+        "| Success from an IP address that appears among the failures | "
+        f"{pct(int(cases['SuccessIPInFailureIPs'].sum()))} |\n"
+        "| All failures and the success from one IP address | "
+        f"{pct(int(cases['SameIPThroughout'].sum()))} |\n\n"
+        "Cases where the success came from a state not seen in the "
+        "failures:\n\n"
+        "| UserName | Failures | Failure countries | Failure states | "
+        "Success country | Success state | Seconds, last failure to "
+        "success |\n"
+        "|---|---:|---|---|---|---|---:|\n"
+        f"{other_rows}\n"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -1085,6 +1266,7 @@ def main():
         gap_neighbours(log),
         holiday_logins(log),
         travel_distance_flags(log),
+        failure_streaks(log),
     ]
     write_facts(sections)
     print(f"Wrote {FACTS_PATH.name}")
