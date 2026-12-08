@@ -28,11 +28,14 @@ Two active employees have not successfully logged in for 30 or more days as of 1
 
 ## Part 4 — Who deleted the records
 
-Your candidate and one-sentence reasoning: My candidate is ECarluccio12, who was successfully logged in right before 11 different log gaps across 7 days, about 3.7 times more often than their normal activity would explain. 
+Your candidate and one-sentence reasoning: ECarluccio12 appeared next to 11 gaps on 7 different days which is about 3.7 times what their normal activity at those hours would predict, and 10 of those 11 logins were successful, which makes them my most likely candidate.
 
 The agent's take:
-- Agent's answer: [paste it]
+- Agent's answer:
+ECarluccio12 appears next to 11 separate LogEntry gaps across 7 of the 13 days on which gaps occurred, compared with about 3 expected from their share of logins in those same hours (3.68×), the highest ratio of any username in the top 10. Even after controlling for the gaps clustering in busy afternoon hours, ECarluccio12 is the only user whose proximity to deleted records stands out clearly, although being next to a gap shows only that they were active then, not that they deleted anything.
+
 - Do you agree? [yes/no, and why or why not]
+I agree because it sticks to what the data shows and admits that being next to a gap only proves that ECarluccio12 was active, not that they deleted anything. With 340 users compared this could happen by luck. This shows that this is a lead worth following up by running the opportunity test and confirming whether this account could delete login records. 
 
 ## Part 5 — Holidays
 
