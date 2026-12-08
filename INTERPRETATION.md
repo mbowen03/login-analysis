@@ -1,6 +1,6 @@
 # Findings and Interpretation
 
-MIS 625, mbowen03
+625, mbowen03
 
 This file is entirely yours — `bot.py` never reads or writes it. `FACTS.md`, the CSVs, and the charts are the computed half of this lab; this file is the judgment half. Replace every bracketed placeholder below with your actual answer. A few sentences per item is normally enough.
 
