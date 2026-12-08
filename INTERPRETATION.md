@@ -39,13 +39,43 @@ I agree because it sticks to what the data shows and admits that being next to a
 
 ## Part 5 — Holidays
 
-Your baseline/expectation and what the bot found:
+Your baseline/expectation and what the bot found: I expected holidays to ave far fewer logins than a normal weekday. Memorial Day, Labor Day, and Thanksgiving each had under 200 which is about 2% of normal. July 4th had 8,533 but 8,444 were failed attempts from North Korea. 
 
 [What did you expect, and what did the bot compute?]
 
 The agent's take:
-- Agent's answer: [paste it]
+- Agent's answer:
+I committed and pushed the holiday work as a02e70d; the GitHub branch matches.
+
+No table came through in your message, so this answer uses the holiday table in FACTS.md.
+
+Which holiday doesn't match: Independence Day (Mon, July 4)
+
+Three holidays look like a closed office. Memorial Day had 164 logins, Labor Day 169 and Thanksgiving 180, about 2% of a normal day's 8,004–8,095. July 4 had 8,533 attempts, 105% of a normal Monday. That's higher than the expected 8,095 and within the normal range.
+
+The total hides what happened:
+
+8,444 of those attempts came from North Korea, all aimed at one account, EJeanneau51, and every one failed.
+They came from 100 different IP addresses between 04:11 and 06:31, about 60 a minute.
+Without them, July 4 had 89 US logins (1.1% of expected). That's the quietest of the four holidays, so the real workforce did behave as expected.
+
+What doesn't match the expectation is an automated password-guessing attack, apparently timed for a holiday at 4 a.m. when nobody would be watching.
+
+What I'd investigate
+Was EJeanneau51's account broken into? All 8,444 attempts failed. But EJeanneau51 then logged in successfully from the US 1,233 times and stopped completely on Oct 17. That makes them one of only two not-terminated employees inactive for 30+ days.
+Check whether the password was reset after July 4.
+Check whether any US logins after July 4 came from unusual IP addresses.
+Check whether the Oct 17 stop links to an account lockout, a leave, or something else.
+Why didn't account lockout stop it? 8,444 failures against one account in about 2.5 hours suggests there's no lockout or rate limit, or that it didn't work. For a SOC 2 audit that's a gap in a key control, whatever happened to the account.
+Was the attack noticed? Look for security alerts, incident tickets or a response between July 4 and July 5. If no one noticed 8,000+ failures from a sanctioned country, that's a monitoring failure, separate from the lockout question.
+Why EJeanneau51? Ask whether the username or password had been exposed, for example through phishing or a breach elsewhere. Also ask whether this person has access that's worth more to an attacker than most.
+The 100 IP addresses. Check whether they appear anywhere else in the log, on other days or against other accounts. Also check whether they overlap with the IP addresses behind the Admin attempts, which also came from abroad and also all failed. If they overlap, both could be one attacker.
+Why the log is out of order. The 88 rows that break time order are all part of this attack. Ask IT whether the attack rows were written late in a batch, or whether they carry the attacker's own clock. Either way, it's worth knowing whether the logging system records attack traffic accurately.
+
+A caution for the write-up: "105% of expected" on its own would suggest July 4 was a normal working day. The US-only column is what shows it wasn't.
 - Do you agree? [yes/no, and why or why not]
+I agree. July 4th was the only holiday that doesn't match because of the attack on EJeanneau51. Biggest concern is that large number of failed attempts never triggered a lockout. 
+
 
 ## Part 6 — Travel distance
 
