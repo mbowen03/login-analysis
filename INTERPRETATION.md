@@ -79,14 +79,72 @@ I agree. July 4th was the only holiday that doesn't match because of the attack 
 
 ## Part 6 — Travel distance
 
-Your threshold and what the bot flagged:
+Your threshold and what the bot flagged: Flagged consecutive U.S. logins more than 100 miles apart that would require travelling faster than 60 mph. The bot flagged 47 pairs, none on the same day: 46 from MPiddlesden66 and 1 from DGoose49.
 
 [What threshold or rule did you use, and how many pairs did it flag?]
 
 The agent's take:
-- Agent's answer: [paste it]
+- Agent's answer: I added the Kansas-coordinates note to FACTS.md and committed and pushed it, together with the travel-distance work, as dbc1360; the GitHub branch matches. The note is calculated from the data on every run:
+
+20,814 of the 27,894 rows labelled Kansas sit at the generic 38, −97 point;
+7,080 sit at two Champaign, Illinois points;
+DGrose49's flagged pair goes from one of those Champaign points to the 38, −97 point.
+
+No list of pairs came through in your message, so this uses the 47 flagged pairs in distance_flags.csv. I checked some extra details for the three calls below, without changing any files.
+
+Worth investigating vs. explainable
+Pattern	Leans explainable	Leans investigate
+How often	A one-off, or a few trips with time in between	The same long jump over and over, especially back and forth
+Coordinates	Generic default points (38, −97), or a State label that doesn't match the coordinates	Specific, consistent coordinates at both ends
+IP addresses	Shared by many users, like an office, a VPN exit point or the ISP's central location	An IP only this user ever uses, at a far-off location
+Timing	Enough time between the two logins for a real trip, plus a quiet gap for the journey	Logging in until late at night, then logging in across the country first thing in the morning, again and again
+Success/failure	Normal success rate, nothing unusual nearby	A run of failures, then a success, at the new location
+Overlap	Never logged in from both places on the same day	Both places active on the same day (that would point to shared credentials). None of the 47 pairs shows this.
+
+One thing to watch in all of these: the log doesn't record a time zone. If LoginTime is each location's local time, an Illinois → California hop gains 2 hours. If it's one company-wide clock, it doesn't.
+
+Three calls
+
+1. DGrose49: Kansas → Kansas, Nov 15 23:50 → Nov 16 07:57, 492 miles in 8.1 hours (60.6 mph).
+Call: explainable (imprecise location data). Close it.
+
+Every one of DGrose49's 1,377 logins is labelled Kansas.
+Those logins resolve to just three points: the generic 38, −97 point (1,069 logins) and two Champaign, Illinois points (308).
+Both IP addresses in the pair are shared by 12 users each.
+The "trip" is just the location data switching between its default point and Champaign. It's also only just over the threshold.
+
+2. MPiddlesden66: Illinois → California, Jun 16 23:46 → Jun 17 07:53, 1,782 miles in 8.1 hours (219 mph). This is the fastest pair in the data.
+Call: investigate.
+
+MPiddlesden66 logged in steadily in Illinois until 23:46, about every 20–30 minutes from 20:12 onward.
+The first California attempt, 8 hours later, failed; a success followed 28 seconds later.
+A red-eye flight from Chicago to the West Coast can just about fit in 8 hours. But that would mean working until 11:46 p.m., flying overnight, and logging in as soon as you land.
+On its own it's unlikely but possible. It's the clearest single example of the pattern in the next call.
+
+3. MPiddlesden66: California → Illinois, May 2 15:47 → May 3 08:01, 1,788 miles in 16.2 hours (110 mph).
+Call: on its own, explainable as travel. But it's the first of 67 switches, so the account should be investigated as a whole.
+
+An afternoon in California and the next morning in Illinois easily allows for a flight.
+What isn't explainable is the pattern around it:
+67 switches between Illinois and California in 134 active days. The account usually stays only 1–2 days in each state.
+The Illinois IP addresses are shared with 273 other users, which looks like the company network.
+The 7 California IP addresses are used by nobody else.
+Working hours (7:00–23:00) and failure rates (12–13%) look the same in both states.
+The account is never active in both states on the same day.
+
+Real cross-country travel every couple of days for seven months isn't believable. More likely explanations, in my view:
+
+a second, private network or VPN that places this user in California on some days;
+one person working remotely from California part of the week and sharing or handing over the account.
+
+Either way, the next steps are the same: ask the employee and their manager whether they really travel or work from California, and ask IT who owns the California IP addresses.
+
+For Part 6: of the 47 flagged pairs, the 1 DGrose49 pair is a data artifact. The 46 MPiddlesden66 pairs are one finding, a single account behaving in a way that needs explaining, not 46 separate incidents.
 - Do you agree? [yes/no, and why or why not]
+I agree. DGrose49 is just bad location data. MPiddlesden66 should be investigated, because flying between Illinois and California 67 times in seven months is not realistic.
 
 ## Part 7 — What we found on our own
 
 [What did you look for? What (if anything) did you find? Do you think it's worth escalating? What's one additional check that would help you decide?]
+
+I looked for accounts with 5 or more failed logins in a row followed by a success, which could mean a guessed password. It happened 1,039 times across 212 users, but almost all came from the same place within seconds, which looks like people mistyping their passwords. I wouldn't escalate the individual cases, but repeated failures of up to 16 in a row with no lockout supports the control gap from Part 5. One additional check would be confirming with IT whether an account lockout setting exists.
