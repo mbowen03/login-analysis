@@ -220,3 +220,29 @@ Baseline definition: **expected logins** for a holiday is the mean number of dai
 | Independence Day | 2022-07-04 | Monday | 8,533 | 89 | 8,444 | 8,095 | 7,448 – 8,816 | 105.41% | 1.10% | 75 | 8,458 | 73 |
 | Labor Day | 2022-09-05 | Monday | 169 | 169 | 0 | 8,095 | 7,448 – 8,816 | 2.09% | 2.09% | 139 | 30 | 119 |
 | Thanksgiving | 2022-11-24 | Thursday | 180 | 180 | 0 | 8,004 | 7,293 – 8,822 | 2.25% | 2.25% | 139 | 41 | 124 |
+
+## Travel distance
+
+### Consecutive US logins that are too far apart, too fast
+
+Each US login is paired with the same username's previous US login, ordered by date and time. Distance is the straight-line (great-circle) distance between the two latitude/longitude points; implied speed = distance ÷ hours between the logins.
+
+Rule: a pair is flagged when the distance is **at least 100 miles** (smaller moves are treated as geolocation noise, since latitude/longitude are approximate) **and the implied speed is above 60 mph** (faster than anyone could average by car, so the trip would need a flight). A pair with no time between logins but a change of location would also be flagged; there are 0 such pairs.
+
+- Pairs checked: 1,281,988 (471 usernames)
+- **Pairs flagged: 47** (2 usernames)
+- **Flagged pairs on the same day: 0**
+- Highest implied speed of any pair: 219.4 mph; pairs faster than a commercial flight (500 mph): 0
+
+Flagged pairs saved to `distance_flags.csv`.
+
+| UserName | Flagged pairs | Routes (previous → next state) | Median miles | Shortest hours | Highest mph |
+|---|---:|---|---:|---:|---:|
+| MPiddlesden66 | 46 | Illinois → California (26), California → Illinois (20) | 1,782 | 8.1 | 219.4 |
+| DGrose49 | 1 | Kansas → Kansas (1) | 492 | 8.1 | 60.6 |
+
+![Distance vs hours between consecutive US logins](chart_travel_distance.png)
+
+The chart shows the 41,153 pairs at least 0.1 miles apart. The other 1,240,835 pairs (the same or almost the same coordinates) are left out because a log scale cannot show 0 miles. None of them can be flagged.
+
+**Note on Kansas coordinates.** Of the 27,894 US rows with State `Kansas`, 20,814 sit at exactly latitude 38, longitude −97, a generic central-US point that IP geolocation services commonly return when they cannot locate an address more precisely. Another 7,080 have coordinates east of Kansas's eastern border (about 94.6° W): 40.11099243, -88.24069977 (4,240), 40.11199951, -88.2365036 (2,840), which is in Champaign, Illinois. Distances involving these rows reflect where the geolocation service placed the IP address, not necessarily where the user was. The DGrose49 flagged pair goes from a Champaign point to the 38, −97 point.

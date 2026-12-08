@@ -14,6 +14,7 @@ import matplotlib
 
 matplotlib.use("Agg")  # write image files; no display needed
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -698,6 +699,174 @@ def holiday_logins(log):
 
 
 # ---------------------------------------------------------------------------
+# Travel distance between consecutive logins
+# ---------------------------------------------------------------------------
+
+CHART_MIN_MILES = 0.1      # chart only: shorter moves are rounding noise
+TRAVEL_MIN_MILES = 100     # below this, treat movement as geolocation noise
+TRAVEL_MAX_MPH = 60        # faster than this would need a flight
+PLANE_MPH = 500            # faster than this is impossible even by plane
+EARTH_RADIUS_MILES = 3958.8
+
+
+def _haversine_miles(lat1, lon1, lat2, lon2):
+    lat1, lon1, lat2, lon2 = (np.radians(v) for v in (lat1, lon1, lat2, lon2))
+    a = (np.sin((lat2 - lat1) / 2) ** 2
+         + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2)
+    return 2 * EARTH_RADIUS_MILES * np.arcsin(np.sqrt(a))
+
+
+def travel_distance_flags(log):
+    """Flag consecutive US logins by one user that are too far apart, too fast.
+
+    Each US login is paired with the same username's previous US login
+    (ordered by date and time, then LogEntry). A pair is flagged when the
+    distance is at least TRAVEL_MIN_MILES and the implied speed
+    (miles / hours) is above TRAVEL_MAX_MPH.
+    """
+    us = log[log["Country"] == "United States"].sort_values(
+        ["UserName", "LoginDateTime", "LogEntryNum"]
+    )
+    cols = ["LogEntry", "Date", "LoginTime", "LoginDateTime", "IPAddress",
+            "State", "Latitude", "Longitude", "LoginSuccess"]
+    prev = us.groupby("UserName")[cols].shift()
+    pairs = pd.concat(
+        [us[["UserName"]],
+         prev.add_prefix("Prev"),
+         us[cols].add_prefix("Next")],
+        axis=1,
+    )
+    pairs = pairs[pairs["PrevLogEntry"].notna()].copy()
+
+    pairs["DistanceMiles"] = _haversine_miles(
+        pairs["PrevLatitude"].astype(float), pairs["PrevLongitude"].astype(float),
+        pairs["NextLatitude"].astype(float), pairs["NextLongitude"].astype(float),
+    )
+    pairs["HoursBetween"] = (
+        (pairs["NextLoginDateTime"] - pairs["PrevLoginDateTime"])
+        .dt.total_seconds() / 3600
+    )
+    # Speed is undefined (null) when no time passed; never treated as 0.
+    pairs["ImpliedMph"] = (
+        pairs["DistanceMiles"]
+        / pairs["HoursBetween"].where(pairs["HoursBetween"] > 0)
+    )
+    pairs["SameDay"] = pairs["PrevDate"] == pairs["NextDate"]
+    zero_time_moves = int(
+        ((pairs["HoursBetween"] <= 0) & (pairs["DistanceMiles"] > 0)).sum()
+    )
+
+    flagged_mask = (
+        (pairs["DistanceMiles"] >= TRAVEL_MIN_MILES)
+        & ((pairs["ImpliedMph"] > TRAVEL_MAX_MPH)
+           | ((pairs["HoursBetween"] <= 0) & (pairs["DistanceMiles"] > 0)))
+    )
+    flagged = pairs[flagged_mask].sort_values(
+        ["UserName", "PrevLoginDateTime"]
+    )
+
+    out_cols = (
+        ["UserName"]
+        + [f"Prev{c}" for c in cols if c != "LoginDateTime"]
+        + [f"Next{c}" for c in cols if c != "LoginDateTime"]
+        + ["DistanceMiles", "HoursBetween", "ImpliedMph", "SameDay"]
+    )
+    out = flagged[out_cols].copy()
+    out["PrevLogEntry"] = out["PrevLogEntry"].astype(int)
+    for c in ("DistanceMiles", "HoursBetween", "ImpliedMph"):
+        out[c] = out[c].round(2)
+    out_name = "distance_flags.csv"
+    out.to_csv(BASE_DIR / out_name, index=False)
+
+    chart_name = "chart_travel_distance.png"
+    _travel_chart(pairs, flagged_mask, BASE_DIR / chart_name)
+
+    max_mph = pairs["ImpliedMph"].max()
+    over_plane = int((pairs["ImpliedMph"] > PLANE_MPH).sum())
+    same_day = int(flagged["SameDay"].sum())
+    by_user = (
+        flagged.assign(Route=flagged["PrevState"] + " → " + flagged["NextState"])
+        .groupby("UserName")
+        .agg(Pairs=("UserName", "size"),
+             Routes=("Route", lambda s: ", ".join(
+                 f"{r} ({n})" for r, n in s.value_counts().items())),
+             MedianMiles=("DistanceMiles", "median"),
+             MinHours=("HoursBetween", "min"),
+             MaxMph=("ImpliedMph", "max"))
+        .reset_index().sort_values(["Pairs", "UserName"],
+                                   ascending=[False, True])
+    )
+    user_rows = "\n".join(
+        f"| {r.UserName} | {r.Pairs} | {r.Routes} | {r.MedianMiles:,.0f} | "
+        f"{r.MinHours:.1f} | {r.MaxMph:.1f} |"
+        for r in by_user.itertuples(index=False)
+    )
+    return (
+        "## Travel distance\n\n"
+        "### Consecutive US logins that are too far apart, too fast\n\n"
+        "Each US login is paired with the same username's previous US "
+        "login, ordered by date and time. Distance is the straight-line "
+        "(great-circle) distance between the two latitude/longitude points; "
+        "implied speed = distance ÷ hours between the logins.\n\n"
+        f"Rule: a pair is flagged when the distance is **at least "
+        f"{TRAVEL_MIN_MILES} miles** (smaller moves are treated as "
+        "geolocation noise, since latitude/longitude are approximate) **and "
+        f"the implied speed is above {TRAVEL_MAX_MPH} mph** (faster than "
+        "anyone could average by car, so the trip would need a flight). "
+        "A pair with no time between logins but a change of location would "
+        f"also be flagged; there are {zero_time_moves} such pairs.\n\n"
+        f"- Pairs checked: {len(pairs):,} "
+        f"({pairs['UserName'].nunique():,} usernames)\n"
+        f"- **Pairs flagged: {len(flagged):,}** "
+        f"({flagged['UserName'].nunique()} usernames)\n"
+        f"- **Flagged pairs on the same day: {same_day:,}**\n"
+        f"- Highest implied speed of any pair: {max_mph:,.1f} mph; pairs "
+        f"faster than a commercial flight ({PLANE_MPH} mph): {over_plane}\n\n"
+        f"Flagged pairs saved to `{out_name}`.\n\n"
+        "| UserName | Flagged pairs | Routes (previous → next state) | "
+        "Median miles | Shortest hours | Highest mph |\n"
+        "|---|---:|---|---:|---:|---:|\n"
+        f"{user_rows}\n\n"
+        f"![Distance vs hours between consecutive US logins]({chart_name})\n\n"
+        "The chart shows the "
+        f"{int((pairs['DistanceMiles'] >= CHART_MIN_MILES).sum()):,} pairs "
+        f"at least {CHART_MIN_MILES} miles apart. The other "
+        f"{int((pairs['DistanceMiles'] < CHART_MIN_MILES).sum()):,} pairs "
+        "(the same or almost the same coordinates) are left out because a "
+        "log scale cannot show 0 miles. None of them can be flagged.\n\n"
+        + _kansas_coordinates_note(log)
+    )
+
+
+def _kansas_coordinates_note(log):
+    """Describe how rows labelled State = Kansas are geolocated."""
+    kansas = log[(log["Country"] == "United States")
+                 & (log["State"] == "Kansas")]
+    lat = kansas["Latitude"].astype(float)
+    lon = kansas["Longitude"].astype(float)
+    centroid = int(((lat == 38) & (lon == -97)).sum())
+    # Kansas's eastern border is at about 94.6 degrees west.
+    east = kansas[lon > -94.6]
+    east_points = ", ".join(
+        f"{la}, {lo} ({n:,})"
+        for (la, lo), n in east.groupby(["Latitude", "Longitude"]).size()
+        .sort_values(ascending=False).items()
+    )
+    return (
+        "**Note on Kansas coordinates.** Of the "
+        f"{len(kansas):,} US rows with State `Kansas`, {centroid:,} sit at "
+        "exactly latitude 38, longitude −97, a generic central-US point that "
+        "IP geolocation services commonly return when they cannot locate an "
+        f"address more precisely. Another {len(east):,} have coordinates east "
+        "of Kansas's eastern border (about 94.6° W): "
+        f"{east_points}, which is in Champaign, Illinois. Distances "
+        "involving these rows reflect where the geolocation service placed "
+        "the IP address, not necessarily where the user was. The DGrose49 "
+        "flagged pair goes from a Champaign point to the 38, −97 point.\n"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -826,6 +995,65 @@ def _holiday_chart(summary, path):
     plt.close(fig)
 
 
+def _travel_chart(pairs, flagged_mask, path):
+    """Scatter of hours vs miles for pairs that moved, with the threshold."""
+    moved = ((pairs["DistanceMiles"] >= CHART_MIN_MILES)
+             & (pairs["HoursBetween"] > 0))
+    normal = pairs[moved & ~flagged_mask]
+    flagged = pairs[moved & flagged_mask]
+
+    fig, ax = plt.subplots(figsize=(9, 5.5), dpi=150)
+    ax.scatter(normal["HoursBetween"], normal["DistanceMiles"], s=6,
+               color=CHART_BAR, alpha=0.25, linewidths=0, rasterized=True,
+               label=f"Not flagged ({len(normal):,})", zorder=2)
+    ax.scatter(flagged["HoursBetween"], flagged["DistanceMiles"], s=28,
+               color=CHART_HIGHLIGHT, edgecolors="white", linewidths=0.8,
+               label=f"Flagged ({len(flagged):,})", zorder=4)
+
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    x_lo = pairs.loc[moved, "HoursBetween"].min() * 0.7
+    x_hi = pairs.loc[moved, "HoursBetween"].max() * 1.5
+    hours = np.logspace(np.log10(x_lo), np.log10(x_hi), 400)
+    threshold = np.maximum(TRAVEL_MIN_MILES, TRAVEL_MAX_MPH * hours)
+    ax.plot(hours, threshold, color=CHART_TEXT, linestyle="--",
+            linewidth=1.2, zorder=3,
+            label=f"Threshold: ≥{TRAVEL_MIN_MILES} mi and >{TRAVEL_MAX_MPH} mph")
+    ax.fill_between(hours, threshold, 1e5, color=CHART_HIGHLIGHT,
+                    alpha=0.06, zorder=1, linewidth=0)
+
+    ax.set_xlim(x_lo, x_hi)
+    ax.set_ylim(CHART_MIN_MILES * 0.7, pairs["DistanceMiles"].max() * 4)
+    ax.set_xlabel("Hours between consecutive logins (log scale)",
+                  color=CHART_TEXT_MUTED, fontsize=9)
+    ax.set_ylabel("Distance in miles (log scale)",
+                  color=CHART_TEXT_MUTED, fontsize=9)
+    ax.xaxis.set_major_formatter(
+        matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:g}")
+    )
+    ax.yaxis.set_major_formatter(
+        matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}" if v >= 1
+                                        else f"{v:g}")
+    )
+    ax.set_title("Distance vs time between consecutive US logins",
+                 loc="left", fontsize=13, color=CHART_TEXT, pad=22)
+    ax.text(0, 1.02, f"Pairs at least {CHART_MIN_MILES} miles apart; shaded area is "
+            "flagged", transform=ax.transAxes, fontsize=9,
+            color=CHART_TEXT_MUTED)
+    ax.grid(color=CHART_GRID, linewidth=0.6, zorder=0)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_color(CHART_TEXT_MUTED)
+    ax.tick_params(colors=CHART_TEXT_MUTED, labelsize=9)
+    ax.legend(loc="lower right", frameon=True, facecolor="white",
+              edgecolor="white", framealpha=0.9, fontsize=8.5,
+              labelcolor=CHART_TEXT, markerscale=1.5)
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def write_facts(sections):
     """Write FACTS.md from scratch."""
     header = (
@@ -856,6 +1084,7 @@ def main():
         missing_log_entries(log),
         gap_neighbours(log),
         holiday_logins(log),
+        travel_distance_flags(log),
     ]
     write_facts(sections)
     print(f"Wrote {FACTS_PATH.name}")
