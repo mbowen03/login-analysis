@@ -28,9 +28,7 @@ Two active employees have not successfully logged in for 30 or more days as of 1
 
 ## Part 4 — Who deleted the records
 
-Your candidate and one-sentence reasoning:
-
-[Your answer and reasoning.]
+Your candidate and one-sentence reasoning: My candidate is ECarluccio12, who was successfully logged in right before 11 different log gaps across 7 days, about 3.7 times more often than their normal activity would explain. 
 
 The agent's take:
 - Agent's answer: [paste it]
