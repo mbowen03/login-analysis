@@ -29,6 +29,7 @@ DAY_ORDER = [
 # Chart styling: one series, so one hue and no legend; text in neutral inks.
 CHART_BAR = "#257de0"
 CHART_HIGHLIGHT = "#f47230"
+CHART_EXPECTED = "#b5b5b5"
 CHART_TEXT = "#191919"
 CHART_TEXT_MUTED = "#666666"
 CHART_GRID = "#e5e5e5"
@@ -594,6 +595,109 @@ def gap_neighbours(log, top_n=10):
 
 
 # ---------------------------------------------------------------------------
+# Holidays
+# ---------------------------------------------------------------------------
+
+HOLIDAYS = {
+    "2022-05-30": "Memorial Day",
+    "2022-07-04": "Independence Day",
+    "2022-09-05": "Labor Day",
+    "2022-11-24": "Thanksgiving",
+}
+
+
+def holiday_logins(log):
+    """Logins on each company holiday against a same-weekday baseline.
+
+    Expected logins: the mean daily login attempts on the same weekday,
+    over every non-holiday date in the log. Saturday and Sunday means (also
+    excluding holidays) are given as a second comparison.
+    """
+    is_success = log["LoginSuccess"] == "Success"
+    is_us = log["Country"] == "United States"
+    daily = (
+        log.assign(Success=is_success, US=is_us)
+        .groupby("Date")
+        .agg(LoginAttempts=("LogEntry", "size"),
+             Successful=("Success", "sum"),
+             DistinctUsers=("UserName", "nunique"),
+             LoginAttemptsUSOnly=("US", "sum"))
+    )
+    daily["Weekday"] = pd.to_datetime(daily.index).day_name()
+    normal = daily[~daily.index.isin(HOLIDAYS)]
+    avg_sat = normal.loc[normal["Weekday"] == "Saturday",
+                         "LoginAttempts"].mean()
+    avg_sun = normal.loc[normal["Weekday"] == "Sunday",
+                         "LoginAttempts"].mean()
+
+    rows = []
+    for date, name in HOLIDAYS.items():
+        day = daily.loc[date]
+        same = normal.loc[normal["Weekday"] == day["Weekday"], "LoginAttempts"]
+        expected = same.mean()
+        rows.append({
+            "Holiday": name,
+            "Date": date,
+            "Weekday": day["Weekday"],
+            "LoginAttempts": int(day["LoginAttempts"]),
+            "Successful": int(day["Successful"]),
+            "Failed": int(day["LoginAttempts"] - day["Successful"]),
+            "DistinctUsers": int(day["DistinctUsers"]),
+            "LoginAttemptsUSOnly": int(day["LoginAttemptsUSOnly"]),
+            "AttemptsOutsideUS": int(day["LoginAttempts"]
+                                     - day["LoginAttemptsUSOnly"]),
+            "BaselineWeekday": day["Weekday"],
+            "BaselineDays": len(same),
+            "ExpectedLogins": round(expected, 2),
+            "BaselineMin": int(same.min()),
+            "BaselineMax": int(same.max()),
+            "PctOfExpected": round(day["LoginAttempts"] / expected * 100, 2),
+            "PctOfExpectedUSOnly": round(
+                day["LoginAttemptsUSOnly"] / expected * 100, 2),
+            "AvgSaturday": round(avg_sat, 2),
+            "AvgSunday": round(avg_sun, 2),
+        })
+    summary = pd.DataFrame(rows)
+
+    out_name = "holiday_summary.csv"
+    summary.to_csv(BASE_DIR / out_name, index=False)
+
+    chart_name = "chart_holiday_logins.png"
+    _holiday_chart(summary, BASE_DIR / chart_name)
+
+    table = "\n".join(
+        f"| {r.Holiday} | {r.Date} | {r.Weekday} | {r.LoginAttempts:,} | "
+        f"{r.LoginAttemptsUSOnly:,} | {r.AttemptsOutsideUS:,} | "
+        f"{r.ExpectedLogins:,.0f} | {r.BaselineMin:,} – {r.BaselineMax:,} | "
+        f"{r.PctOfExpected:.2f}% | {r.PctOfExpectedUSOnly:.2f}% | "
+        f"{r.Successful:,} | {r.Failed:,} | {r.DistinctUsers:,} |"
+        for r in summary.itertuples(index=False)
+    )
+    return (
+        "## Holidays\n\n"
+        "### Logins on company holidays\n\n"
+        "Baseline definition: **expected logins** for a holiday is the mean "
+        "number of daily login attempts on the same weekday, across every "
+        "non-holiday date in the log "
+        f"({summary.loc[0, 'BaselineDays']} {summary.loc[0, 'Weekday']}s for "
+        "the Monday holidays; "
+        f"{summary.loc[3, 'BaselineDays']} {summary.loc[3, 'Weekday']}s for "
+        "Thanksgiving). The normal range is the lowest and highest day in "
+        "that baseline. US-only counts attempts whose Country is "
+        "`United States`. For comparison, the average non-holiday Saturday "
+        f"has {avg_sat:,.0f} attempts and the average Sunday "
+        f"{avg_sun:,.0f}. Saved to `{out_name}`.\n\n"
+        "![Holiday logins compared with a normal day]"
+        f"({chart_name})\n\n"
+        "| Holiday | Date | Weekday | Login attempts | US only | "
+        "Outside US | Expected | Normal range | % of expected | "
+        "% of expected, US only | Successful | Failed | Distinct users |\n"
+        "|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|\n"
+        f"{table}\n"
+    )
+
+
+# ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
 
@@ -671,6 +775,57 @@ def _failure_rate_chart(top, median, path):
     plt.close(fig)
 
 
+def _holiday_chart(summary, path):
+    """Expected vs actual logins per holiday; actual split US / outside US."""
+    x = range(len(summary))
+    width = 0.36
+    exp_x = [i - width / 2 - 0.02 for i in x]
+    act_x = [i + width / 2 + 0.02 for i in x]
+
+    fig, ax = plt.subplots(figsize=(9, 5), dpi=150)
+    ax.bar(exp_x, summary["ExpectedLogins"], width, color=CHART_EXPECTED,
+           zorder=2, label="Expected (same-weekday average)")
+    ax.bar(act_x, summary["LoginAttemptsUSOnly"], width, color=CHART_BAR,
+           zorder=2, label="Actual, from the US")
+    ax.bar(act_x, summary["AttemptsOutsideUS"], width,
+           bottom=summary["LoginAttemptsUSOnly"], color=CHART_HIGHLIGHT,
+           zorder=2, label="Actual, from outside the US")
+
+    for xe, xa, r in zip(exp_x, act_x, summary.itertuples(index=False)):
+        ax.text(xe, r.ExpectedLogins + 120, f"{r.ExpectedLogins:,.0f}",
+                ha="center", fontsize=8.5, color=CHART_TEXT)
+        label = f"{r.LoginAttempts:,}"
+        if r.AttemptsOutsideUS:
+            label += f"\n({r.LoginAttemptsUSOnly:,} from US)"
+        ax.text(xa, r.LoginAttempts + 120, label, ha="center",
+                fontsize=8.5, color=CHART_TEXT)
+
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(
+        [f"{h}\n{pd.Timestamp(d):%a %b} {pd.Timestamp(d).day}"
+         for h, d in zip(summary["Holiday"], summary["Date"])]
+    )
+    ax.set_title("Holiday logins compared with a normal day", loc="left",
+                 fontsize=13, color=CHART_TEXT, pad=22)
+    ax.text(0, 1.02, "Login attempts per day, 2022", transform=ax.transAxes,
+            fontsize=9, color=CHART_TEXT_MUTED)
+    ax.yaxis.set_major_formatter(
+        matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}")
+    )
+    top = max(summary["LoginAttempts"].max(), summary["ExpectedLogins"].max())
+    ax.set_ylim(0, top * 1.28)
+    ax.grid(axis="y", color=CHART_GRID, linewidth=0.8, zorder=0)
+    for side in ("top", "right", "left"):
+        ax.spines[side].set_visible(False)
+    ax.spines["bottom"].set_color(CHART_TEXT_MUTED)
+    ax.tick_params(colors=CHART_TEXT_MUTED, length=0, labelsize=9)
+    ax.legend(loc="upper right", frameon=False, fontsize=8.5, ncol=3,
+              labelcolor=CHART_TEXT, bbox_to_anchor=(1, 1.0))
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
+
+
 def write_facts(sections):
     """Write FACTS.md from scratch."""
     header = (
@@ -700,6 +855,7 @@ def main():
         "## Log integrity\n",
         missing_log_entries(log),
         gap_neighbours(log),
+        holiday_logins(log),
     ]
     write_facts(sections)
     print(f"Wrote {FACTS_PATH.name}")

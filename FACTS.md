@@ -205,3 +205,18 @@ Dated by the login immediately after the gap. Gaps whose before and after logins
 | 2022-08-06 | Saturday | 15 | 16 |
 | 2022-08-08 | Monday | 56 | 58 |
 | 2022-08-09 | Tuesday | 42 | 45 |
+
+## Holidays
+
+### Logins on company holidays
+
+Baseline definition: **expected logins** for a holiday is the mean number of daily login attempts on the same weekday, across every non-holiday date in the log (28 Mondays for the Monday holidays; 29 Thursdays for Thanksgiving). The normal range is the lowest and highest day in that baseline. US-only counts attempts whose Country is `United States`. For comparison, the average non-holiday Saturday has 1,998 attempts and the average Sunday 717. Saved to `holiday_summary.csv`.
+
+![Holiday logins compared with a normal day](chart_holiday_logins.png)
+
+| Holiday | Date | Weekday | Login attempts | US only | Outside US | Expected | Normal range | % of expected | % of expected, US only | Successful | Failed | Distinct users |
+|---|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|
+| Memorial Day | 2022-05-30 | Monday | 164 | 164 | 0 | 8,095 | 7,448 – 8,816 | 2.03% | 2.03% | 134 | 30 | 114 |
+| Independence Day | 2022-07-04 | Monday | 8,533 | 89 | 8,444 | 8,095 | 7,448 – 8,816 | 105.41% | 1.10% | 75 | 8,458 | 73 |
+| Labor Day | 2022-09-05 | Monday | 169 | 169 | 0 | 8,095 | 7,448 – 8,816 | 2.09% | 2.09% | 139 | 30 | 119 |
+| Thanksgiving | 2022-11-24 | Thursday | 180 | 180 | 0 | 8,004 | 7,293 – 8,822 | 2.25% | 2.25% | 139 | 41 | 124 |
